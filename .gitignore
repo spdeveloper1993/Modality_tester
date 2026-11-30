@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+settings.json
+logs/
+*.log
+live_result.txt
