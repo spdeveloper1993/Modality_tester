@@ -1,6 +1,6 @@
 # Modality Connectivity Tester (portable)
 
-**Developed by SP**
+**Developed by SP** · *Built by vibe coding*
 
 `dist\ModalityTester.exe` is a single portable exe. **Nothing is installed**: no Python, no
 Npcap or other capture driver. Copy it to a USB stick or any folder and run it. It saves

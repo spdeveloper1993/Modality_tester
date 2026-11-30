@@ -17,7 +17,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from pydicom.uid import UID
 
-from . import APP_NAME, CREDIT, __version__
+from . import APP_NAME, BUILT_WITH, CREDIT, __version__
 from . import net_tools  # noqa: F401  (fail fast at start-up if packaging is broken)
 from .dicom_stream import status_category, status_text
 from .monitor import (ALL_INTERFACES, RawCaptureMonitor, RelayMonitor, capture_available,
@@ -844,7 +844,7 @@ def friendly_error(exc: Exception) -> str:
 
 
 HELP_TEXT = f"""{APP_NAME} v{__version__}
-{CREDIT}
+{CREDIT}  |  {BUILT_WITH}
 
 PURPOSE
   Verify modality connectivity to the PACS (image storage) and to the Modality
@@ -904,7 +904,7 @@ class App(tk.Tk):
                    ("   [Administrator]" if is_admin() else ""))
         footer = ttk.Frame(self, padding=(6, 0, 6, 3))
         footer.pack(side="bottom", fill="x")
-        ttk.Label(footer, text=f"{APP_NAME} v{__version__}  |  {CREDIT}",
+        ttk.Label(footer, text=f"{APP_NAME} v{__version__}  |  {CREDIT}  |  {BUILT_WITH}",
                   foreground="#555").pack(side="right")
         self.geometry(self.settings.get("geometry", "1360x900"))
         self.minsize(1100, 700)
