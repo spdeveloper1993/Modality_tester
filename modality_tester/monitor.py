@@ -72,6 +72,31 @@ def interface_ips(label: str) -> list[str]:
     return [label.split()[0]]
 
 
+def interface_exists(label: str) -> bool:
+    label = (label or "").strip()
+    if not label or label == ALL_INTERFACES:
+        return True
+    ip = label.split()[0]
+    return ip.startswith("127.") or ip in local_ips()
+
+
+def capture_ip_for_host(host: str) -> str | None:
+    """IP of THIS PC that carries traffic to *host* (loopback for 127.x / own IP),
+    or None if *host* is another machine."""
+    host = (host or "").strip()
+    if not host:
+        return None
+    try:
+        ip = socket.gethostbyname(host)
+    except OSError:
+        return None
+    if ip.startswith("127.") or host.lower() == "localhost":
+        return "127.0.0.1"
+    if ip in local_ips():
+        return ip
+    return None
+
+
 # ============================================================================ relay
 class RelayMonitor:
     def __init__(self, listen_host: str, listen_port: int, target_host: str,
@@ -413,11 +438,28 @@ def capture_available() -> tuple[bool, str]:
 class RawCaptureMonitor(_FlowTracker):
     """Driver-less passive capture using Windows raw sockets (SIO_RCVALL)."""
 
-    def __init__(self, interface_label: str, server_port: int, server_ip: str, emit: Emit):
+    NO_TRAFFIC_WARN = 20  # s
+
+    def __init__(self, interface_label: str, server_port: int, server_ip: str, emit: Emit,
+                 extra_ips: list[str] | None = None):
         super().__init__(server_port, server_ip, emit, prefix="C")
         self.ips = interface_ips(interface_label)
+        for ip in extra_ips or []:
+            if ip and ip not in self.ips:
+                self.ips.append(ip)
         self._socks: list[socket.socket] = []
         self._running = False
+
+    def _watchdog(self) -> None:
+        time.sleep(self.NO_TRAFFIC_WARN)
+        if self._running and self.packets == 0:
+            opened = ", ".join(s.getsockname()[0] for s in self._socks) or "-"
+            _status(self.emit,
+                    f"No traffic on TCP port {self.server_port} seen yet on {opened}. Check: "
+                    f"(1) the DICOM port is the port the server LISTENS on; (2) this PC is "
+                    f"the server (driver-less capture only sees this PC's traffic); "
+                    f"(3) Interface = All interfaces (127.0.0.1 traffic is on loopback).",
+                    "warning")
 
     def start(self) -> None:
         ok, msg = capture_available()
@@ -449,6 +491,7 @@ class RawCaptureMonitor(_FlowTracker):
         _status(self.emit, f"Passive capture started on {opened} - filter {filt}")
         for e in errors:
             _status(self.emit, f"Capture not available on {e}", "warning")
+        threading.Thread(target=self._watchdog, daemon=True).start()
 
     def _reader(self, s: socket.socket) -> None:
         recv = s.recv

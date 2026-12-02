@@ -21,8 +21,8 @@ from pydicom.uid import UID
 from . import APP_NAME, BUILT_WITH, CREDIT, __version__
 from . import net_tools  # noqa: F401  (fail fast at start-up if packaging is broken)
 from .dicom_stream import status_category, status_text
-from .monitor import (ALL_INTERFACES, RawCaptureMonitor, RelayMonitor, capture_available,
-                      capture_interfaces, local_ips)
+from .monitor import (ALL_INTERFACES, RawCaptureMonitor, RelayMonitor, capture_interfaces,
+                      capture_ip_for_host, interface_exists, local_ips)
 
 
 # =========================================================================== theme
@@ -640,7 +640,8 @@ class ServicePanel(tk.Frame):
         self.v_mode = tk.StringVar(value=cfg.get("mirror_mode", "capture"))
         self.v_listen = tk.StringVar(value=cfg.get("listen", cfg.get("port",
                                                                     str(self.DEFAULT_PORT))))
-        self.v_iface = tk.StringVar(value=cfg.get("iface", ALL_INTERFACES))
+        iface = cfg.get("iface", ALL_INTERFACES)
+        self.v_iface = tk.StringVar(value=iface if interface_exists(iface) else ALL_INTERFACES)
         self.v_capip = tk.StringVar(value=cfg.get("capip", ""))
         # first run (no server configured): show settings; afterwards remember choice
         self.settings_open = cfg.get("settings_open", not cfg.get("host"))
@@ -1001,7 +1002,15 @@ class ServicePanel(tk.Frame):
                 capip = normalize_host(self.v_capip.get())
                 if capip.startswith("!"):
                     raise ValueError("Server IP filter: " + capip[1:])
-                mon = RawCaptureMonitor(self.v_iface.get(), port, capip, emit)
+                if not interface_exists(self.v_iface.get()):
+                    self.app.log(f"[{self.SERVICE}] Interface '{self.v_iface.get()}' no longer "
+                                 f"exists on this PC - using All interfaces", "warning")
+                    self.v_iface.set(ALL_INTERFACES)
+                extra = []
+                host_ip = capture_ip_for_host(normalize_host(self.v_host.get()).lstrip("!"))
+                if host_ip:
+                    extra.append(host_ip)  # e.g. PACS on 127.0.0.1 -> loopback
+                mon = RawCaptureMonitor(self.v_iface.get(), port, capip, emit, extra_ips=extra)
             mon.start()
         except Exception as exc:
             self.app.log(f"[{self.SERVICE}] Mirror start failed: {exc}", "error")
